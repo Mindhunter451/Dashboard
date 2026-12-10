@@ -6,16 +6,18 @@ function vacCalc(now) {
   for (const e of [...state.vacation.entries].sort((a, b) => a.from.localeCompare(b.from))) {
     const from = parseYmd(e.from), to = parseYmd(e.to);
     let days = 0, inYear = 0;
-    const halves = [];
+    const halves = [], other = new Map();
     for (let d = from; d <= to; d = addDays(d, 1)) {
       const w = vacWeight(d, e.half);
       if (!w) continue;
       days += w;
       if (w === 0.5 && !e.half) halves.push(dm(d));
-      if (d.getFullYear() === y) { inYear += w; if (ymd(d) <= tk) taken += w; else planned += w; }
+      const dy = d.getFullYear();
+      if (dy === y) { inYear += w; if (ymd(d) <= tk) taken += w; else planned += w; }
+      else other.set(dy, (other.get(dy) || 0) + w);
     }
     const status = e.to < tk ? 'genommen' : e.from <= tk ? 'läuft' : 'geplant';
-    if (to.getFullYear() >= y) rows.push({ e, days, inYear, status, from, to, halves });
+    if (to.getFullYear() >= y) rows.push({ e, days, inYear, other: [...other].sort((a, b) => a[0] - b[0]), status, from, to, halves });
   }
   const total = state.vacation.allowance + state.vacation.carry;
   return { y, taken, planned, total, free: total - taken - planned, rows };
@@ -51,10 +53,13 @@ function renderVacation() {
   for (const r of v.rows) {
     const li = document.createElement('li');
     const same = r.e.from === r.e.to;
-    const dates = same ? `${WD[r.from.getDay()]} ${dm(r.from)}${r.from.getFullYear() !== v.y ? r.from.getFullYear() : ''}` : `${WD[r.from.getDay()]} ${dm(r.from)} bis ${WD[r.to.getDay()]} ${dm(r.to)}${r.to.getFullYear() !== v.y ? r.to.getFullYear() : ''}`;
-    const dayStr = r.inYear !== r.days ? `${numTxt(r.inYear)} von ${numTxt(r.days)}` : daysTxt(r.days);
+    const dates = same ? `${WD[r.from.getDay()]} ${dm(r.from)}${r.from.getFullYear() !== v.y ? r.from.getFullYear() : ''}` : `${WD[r.from.getDay()]} ${dm(r.from)}${r.from.getFullYear() !== v.y ? r.from.getFullYear() : ''} bis ${WD[r.to.getDay()]} ${dm(r.to)}${r.to.getFullYear() !== v.y ? r.to.getFullYear() : ''}`;
+    const dayStr = daysTxt(r.days);
     const halfTxt = !r.e.half && r.halves.length ? `${r.halves.join(' und ')} halb` : '';
-    li.innerHTML = `<div class="v-label"><span class="lab"></span>${r.e.example ? '<span class="chip">Beispiel</span>' : ''}<span class="status" data-s="${r.status}">${r.status}</span></div><div class="v-dates">${esc(dates)}${halfTxt ? ` · <span class="v-half">${esc(halfTxt)}</span>` : ''}</div><div class="v-days">${esc(dayStr)}</div><button type="button" class="icon-btn" data-vedit="${esc(r.e.id)}">${PENCIL}</button><button type="button" class="icon-btn" data-del="${esc(r.e.id)}">${TRASH}</button>`;
+    // Rechts steht immer die ganze Länge. Zählen Tage für ein anderes Jahr, sagt die Datumszeile, für welches.
+    const yearTxt = !r.other.length ? '' : !r.inYear ? `zählt für ${r.other.map(([yy]) => yy).join(' und ')}`
+      : r.other.map(([yy, n]) => `${numTxt(n)} davon für ${yy}`).join(', ');
+    li.innerHTML = `<div class="v-label"><span class="lab"></span>${r.e.example ? '<span class="chip">Beispiel</span>' : ''}<span class="status" data-s="${r.status}">${r.status}</span></div><div class="v-dates">${esc(dates)}${halfTxt ? ` · <span class="v-half">${esc(halfTxt)}</span>` : ''}${yearTxt ? ` · <span class="v-yr">${esc(yearTxt)}</span>` : ''}</div><div class="v-days">${esc(dayStr)}</div><button type="button" class="icon-btn" data-vedit="${esc(r.e.id)}">${PENCIL}</button><button type="button" class="icon-btn" data-del="${esc(r.e.id)}">${TRASH}</button>`;
     li.querySelector('.lab').textContent = r.e.label || 'Urlaub';
     li.querySelector('[data-vedit]').setAttribute('aria-label', `${r.e.label || 'Urlaub'} bearbeiten`);
     li.querySelector('[data-del]').setAttribute('aria-label', `${r.e.label || 'Urlaub'} löschen`);
@@ -78,14 +83,18 @@ $('#vac-list').addEventListener('click', e => {
   const entry = state.vacation.entries.find(x => x.id === ed.dataset.vedit);
   if (entry) openVacForm(entry);
 });
-$('#vac-set-btn').addEventListener('click', () => {
+function vacOpenSet() {
+  const y = state.vacation.year, f = vacCalc(new Date()).free, n = Math.max(0, f);
   $('#vs-allow').value = state.vacation.allowance;
   $('#vs-carry').value = state.vacation.carry;
   $('#vs-xmas').checked = state.vacation.halfXmas;
+  $('#vs-carry-lbl').textContent = `Resturlaub aus ${y - 1}`;
+  $('#vs-carry-hint').textContent = `Am 1. Januar trägt das Cockpit hier von allein ein, was von ${y} übrig ist. Stand jetzt ${!n ? 'bleibt nichts übrig' : n === 1 ? 'wäre das 1 Tag' : n === 0.5 ? 'wäre das ein halber Tag' : `wären das ${numTxt(n)} Tage`}.`;
   closeVacForm();
   $('#vac-set').hidden = false;
   $('#vs-allow').focus();
-});
+}
+$('#vac-set-btn').addEventListener('click', vacOpenSet);
 $('#vs-cancel').addEventListener('click', () => { $('#vac-set').hidden = true; });
 $('#vac-set').addEventListener('submit', e => {
   e.preventDefault();
@@ -98,6 +107,35 @@ $('#vac-set').addEventListener('submit', e => {
   $('#vac-set').hidden = true;
   commit();
 });
+/* Jahreswechsel: Was vom alten Jahr übrig ist, wandert als Resturlaub ins neue. Der Anspruch pro Jahr bleibt.
+ * Läuft im Sekundentakt mit (und nach jedem Laden, Sync oder Import), kostet aber nur einen Vergleich, solange das Jahr stimmt.
+ * Mit dem Beispielwert von 30 Tagen wird nichts übertragen, nur das Jahr weitergezählt. */
+function vacUsedIn(y) {
+  const a = `${y}-01-01`, b = `${y}-12-31`;
+  let n = 0;
+  for (const e of state.vacation.entries) {
+    if (e.from > b || e.to < a) continue;
+    for (let d = parseYmd(e.from > a ? e.from : a), end = parseYmd(e.to < b ? e.to : b); d <= end; d = addDays(d, 1)) n += vacWeight(d, e.half);
+  }
+  return n;
+}
+let vacRollSaid = 0;
+function vacRollover(now) {
+  const V = state.vacation, y = now.getFullYear();
+  if (V.year >= y) return;
+  const old = V.year;
+  if (!V.allowanceExample) for (let yy = old; yy < y; yy++) V.carry = Math.max(0, V.allowance + V.carry - vacUsedIn(yy));
+  V.year = y;
+  persist();
+  if (V.allowanceExample || vacRollSaid === y) return;
+  vacRollSaid = y;
+  const last = y - 1, n = V.carry;
+  const msg = n ? `Neues Urlaubsjahr: ${n === 0.5 ? 'Ein halber Tag' : `${numTxt(n)} ${n === 1 ? 'Tag' : 'Tage'}`} Resturlaub aus ${last} ${n > 1 ? 'wurden' : 'wurde'} übernommen. Passt dein Anspruch für ${y} noch?`
+    : `Neues Urlaubsjahr: Aus ${last} ist kein Resturlaub übrig. Passt dein Anspruch für ${y} noch?`;
+  const can = pagesUsing('vacation').length > 0;
+  toast(msg, can ? () => { nwJump('vacation'); setTimeout(vacOpenSet, 350); } : null, { label: 'Prüfen', ms: 20000 });
+}
+
 let editingVac = null;
 function vfSingle() {
   const f = $('#vf-from').value, t = $('#vf-to').value || f;

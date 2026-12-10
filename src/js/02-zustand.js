@@ -114,7 +114,7 @@ const DEF_UI = () => ({
 /* Ausgangslage im alten Format (Version 1). Neue Nutzer laufen durch denselben Umzug wie alte Daten. */
 const v1Defaults = () => ({
   v: 1, edited: false,
-  vacation: { allowance: 30, carry: 0, allowanceExample: true, halfXmas: true, entries: [{ id: 'ex1', from: '2026-10-19', to: '2026-10-23', label: 'Herbsturlaub', example: true }] },
+  vacation: { allowance: 30, carry: 0, year: new Date().getFullYear(), allowanceExample: true, halfXmas: true, entries: [{ id: 'ex1', from: '2026-10-19', to: '2026-10-23', label: 'Herbsturlaub', example: true }] },
   ui: {}, notes: '', links: [], bars: DEF_BARS(), loc: { mode: 'auto' }, commute: { home: null, work: null }
 });
 
@@ -492,6 +492,8 @@ function normalize(s) {
     vacation: {
       allowance: Number.isFinite(+v.allowance) ? +v.allowance : d.vacation.allowance,
       carry: Number.isFinite(+v.carry) ? +v.carry : 0,
+      // Für welches Jahr Anspruch und Resturlaub gelten. Ältere Stände kennen das Feld noch nicht, die stammen aus 2026 (seit 3.15).
+      year: Number.isInteger(+v.year) && +v.year >= 2000 && +v.year <= 2200 ? +v.year : 2026,
       allowanceExample: v.allowanceExample !== undefined ? !!v.allowanceExample : d.vacation.allowanceExample,
       halfXmas: v.halfXmas !== false,
       entries: Array.isArray(v.entries)
