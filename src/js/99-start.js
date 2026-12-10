@@ -1,7 +1,8 @@
 /* Takt und Start */
-const VERSION = '3.14';
+const VERSION = '3.15';
 function tick() {
   const now = new Date();
+  vacRollover(now);
   tickHeader(now);
   tickBars(now);
   tickTiles(now);

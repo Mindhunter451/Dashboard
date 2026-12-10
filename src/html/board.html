@@ -226,8 +226,9 @@
       <h3>Urlaubsanspruch</h3>
       <div class="grid2">
         <div class="field"><label for="vs-allow">Tage pro Jahr</label><input id="vs-allow" type="number" min="0" max="60" step="0.5" inputmode="decimal"></div>
-        <div class="field"><label for="vs-carry">Resturlaub aus dem Vorjahr</label><input id="vs-carry" type="number" min="0" max="60" step="0.5" inputmode="decimal"></div>
+        <div class="field"><label for="vs-carry" id="vs-carry-lbl">Resturlaub aus dem Vorjahr</label><input id="vs-carry" type="number" min="0" max="60" step="0.5" inputmode="decimal"></div>
       </div>
+      <p class="hint" id="vs-carry-hint"></p>
       <label class="check-row"><input type="checkbox" class="switch" id="vs-xmas"> 24.12. und 31.12. zählen als halbe Urlaubstage</label>
       <div class="form-row">
         <button type="submit" class="btn">Speichern</button>
